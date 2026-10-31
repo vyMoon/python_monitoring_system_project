@@ -1,3 +1,3 @@
 Alarm - type: disk, target: 30
-Alarm - type: cpu, target: 99
 Alarm - type: ram, target: 55
+Alarm - type: cpu, target: 98
