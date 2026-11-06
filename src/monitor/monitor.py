@@ -7,15 +7,39 @@ from alarm.alarm import Alarm
 from logger.logger import Logger
 from typing import Literal, Callable
 from datetime import datetime, timedelta
+from tools.tools import Tools
+from logger.logger import Logger
 
 type AlarmType = Literal['cpu', 'ram', 'disk']
 type ParameterState = dict[Literal['current', 'limit'], int | float]
 type SystemState = dict[AlarmType, ParameterState]
 
+yesNoOptions = {
+  '0': {
+    'text': 'No',
+  },
+  '1': {
+    'text': 'Yes',
+  },
+}
+
 class Monitor:
   """the set of symbols that are shown in the console during monitoring"""
-  spinner = itertools.cycle(['.' * i for i in range(1, 7)])
+  spinner = itertools.cycle(['─', '╲', '│', '╱'])
   logStr = '{alarmType} - current: {state}, limit: {limit}'
+  noAlarmLogStr = '{alarmType} - current: {state}'
+  tools = Tools()
+  messages = {
+    'load_alarms': 'Do you want to load alarms?',
+    'set_time': 'Do you want to set monitoring time, if no, infinity monitor is set',
+    'get_time': 'Provide monitoring time',
+  }
+  colors = {
+    'green': "\033[32m",
+    'yellow': "\033[33m",
+    'red': "\033[31m",
+    'reset': "\033[0m",
+  }
   """
   alarm_path - path to alarm file
   log_path - path to log folder
@@ -39,33 +63,47 @@ class Monitor:
     self.monitor_interval = monitor_interval
     self.warn_level = warn_level
     self.alarm_level = alarm_level
-    """
-    getStateFn is a dictionary with alarm type keys adn state get fns
-    it is used on monitoring stage for creating system state
-    while iterating throw alarms corresponding method is run
-    """
-    self.getStateFn: dict[AlarmType, Callable[[], float]] = {
-      'cpu': self.getCpu,
-      'ram': self.getRam,
-      'disk': self.getDisk,
-    }
-    self.getAlarms()
+    self.alarms = []
     """
     to measure cpu it is necessary provide measuring time
     if there is cpu alarm it stop the monitoring loop for this time
     in case there is no cpu alarm it is necessary to use time.sleep
     hasCpuAlarm attribute help with this in the monitoring loop
     """
-    self.hasCpuAlarm = self.checkCpuAlarm()
+    self.hasCpuAlarm = False
 
+  def start(self):
+    self.log('monitor started')
+    self.loadAlarms()
+    time = self.getMonitoringTime()
+    self.startMonitor(time)
+
+  def loadAlarms(self):
+    answer = self.tools.requestAnswer(
+      yesNoOptions,
+      self.messages['load_alarms']
+    )
+
+    if answer:
+      self.getAlarms()
+
+  def getMonitoringTime(self):
+    answer = self.tools.requestAnswer(
+      yesNoOptions,
+      self.messages['set_time']
+    )
+
+    if not answer:
+      return 0
+
+    return self.tools.requestNumber()
+  
   """check alarms file and get alarms"""
   def getAlarms(self):
     with self.alarm_path.open('r') as file:
       data = file.readlines()
       self.alarms = tuple(Alarm(line.strip()) for line in data)
-
-      if not len(self.alarms):
-        raise ValueError('Not possible to start monitoring with no alarms')
+      self.hasCpuAlarm = self.checkCpuAlarm()
   
   """check if cpu alarm exists"""
   def checkCpuAlarm(self):
@@ -82,7 +120,6 @@ class Monitor:
       end = now + timedelta(seconds=seconds)
     """if no time provided monitor runs until user stop it"""
     while now <= end if seconds else True:
-      self.runSpinner()
       self.monitorSystem()
       """
       pu demands time. the time 1 sec by default. if cpu alarm is not set
@@ -95,33 +132,47 @@ class Monitor:
   """gather information about the system and log it"""
   def monitorSystem(self):
     state = self.getSystemState()
+    self.updateConsole(state)
     for key in state.keys():
       self.logData(key, state[key]['current'], state[key]['limit'])
 
   """change spinner in the console"""
-  def runSpinner(self):
+  def updateConsole(self, state: SystemState):
     sys.stdout.write(
-       f"\r\033[K\033[32mMonitoring {next(self.spinner)}\033[0m"
+       f"\r\033[K\033[32m {next(self.spinner)} {self.getConsoleStr(state)} \033[0m"
     )
     sys.stdout.flush()
 
+  def getConsoleStr(self, state:SystemState):
+    res = ''
+    for type, item in state.items():
+      res += f'{self.getColor(item)}{self.getParamStr(type, item)}{self.colors['reset']}'
+
+    return res
+
+  def getColor(self, state: ParameterState) -> str:
+    if state['limit'] == False: return self.colors['reset']
+
+    delta = state['limit'] - state['current']
+    if delta <= self.alarm_level:
+      return f'{self.colors['red']} ALARM: '
+    elif delta <= self.warn_level:
+      return f'{self.colors['yellow']} WARN: '
+
+    return self.colors['reset']
+    
+
+  def getParamStr(self, type, state: ParameterState) -> str:
+    return f'{type} - current: {state['current']}{self.getLimitStr(state)} '
+
+  def getLimitStr(self,state: ParameterState)-> str:
+    return '' if state['limit'] == False else f', limit: {state["limit"]}.'
+
   """logg data in file if the path provided, otherwise log in the console"""
   def logData(self, alarmType: str, state: int | float, limit: int | float):
-    if self.logger:
-      self.useLogger(alarmType, state, limit)
-      return
-    self.consoleLog(alarmType, state, limit)
+    if not self.logger: return
 
-  """print out the information in the console"""
-  def consoleLog(self, alarmType, state, limit):
-    print(
-      self.getLogStr(alarmType, state, limit)
-    )
-
-  """prints the information to a file"""
-  def useLogger(self, alarmType: str, state: int | float, limit: int | float):
-    delta = limit - state
-    logFn = self.getLogFnByDelta(delta)
+    logFn = self.logger.log if limit == False else self.getLogFnByDelta(limit - state)
     logFn(
       self.getLogStr(alarmType, state, limit)
     )
@@ -136,6 +187,8 @@ class Monitor:
 
   """returns correct information string for logging """
   def getLogStr(self, alarmType: str, state: int | float, limit: int | float) -> str:
+    if limit == False:
+      return self.noAlarmLogStr.format(alarmType=alarmType, state=state)
     return self.logStr.format(alarmType=alarmType, state=state, limit=limit)
 
   """returns current cpu state"""
@@ -155,17 +208,38 @@ class Monitor:
   keys -> alarm types
   """
   def getSystemState(self) -> SystemState:
-    state: SystemState = {}
+    return {
+      'cpu': {
+        'current': self.getCpu(),
+        'limit': self.getLimit('cpu'),
+      },
+      'ram': {
+        'current': self.getRam(),
+        'limit': self.getLimit('ram'),
+      },
+      'disk': {
+        'current': self.getDisk(),
+        'limit': self.getLimit('disk'),
+      },
+    }
+
+  def getLimit(self, alarmType):
     for alarm in self.alarms:
-      state[alarm.type] = {
-        'current': self.getStateFn[alarm.type](),
-        'limit': alarm.target
-      }
-    return state
+      if alarm.type == alarmType:
+        return alarm.target
+    return False
+
+  def log(self, message):
+    if self.logger:
+      self.logger.logPrefix(
+        'monitor',
+        message
+      )
 
 
 # m = Monitor(
 #   (Path.cwd() / 'alarms' / 'alarms.txt' ),
-#   Path.cwd()
+#   Logger(Path.cwd())
 # )
+# m.start()
 # m.startMonitor(10)

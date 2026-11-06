@@ -126,6 +126,7 @@ class Menu:
 
       if choice == "6":
         print("Larm-konfigurationssystemet avslutas.")
+        self.save_alarms()
         self.log('session finished')
         return
 
@@ -252,25 +253,13 @@ class Menu:
       self.logger
     )
 
-  def get_monitoring_time(self) -> str:
-    return self._read_input(
-      'Ange övervakningstid i sekunder. Om ingen tid anges är övervakningen obegränsad.'
-    )
-
   def start_monitor(self):
     self.log('Monitoring started')
     self.save_alarms()
     monitor = self.get_monitor()
-    sec =self.get_monitoring_time()
 
     try:
-      try:
-        time = int(sec)
-        self.log(f'monitoring time {time}')
-        monitor.startMonitor(time)
-      except:
-        self.log('infinity monitor')
-        monitor.startMonitor()
+      monitor.start()
     except KeyboardInterrupt:
       print('Monitorering avlutades')
       self.log('User has interrupted monitoring')
