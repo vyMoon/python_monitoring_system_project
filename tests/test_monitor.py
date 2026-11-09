@@ -1,265 +1,406 @@
+import sys
 from pathlib import Path
+from datetime import datetime, timedelta
 from tempfile import TemporaryDirectory
-from monitor.monitor import Monitor
-from unittest.mock import patch, Mock, call
-from datetime import datetime 
+from io import StringIO
+from types import SimpleNamespace
+from unittest.mock import Mock, patch, call
 
-def getAlarms():
-  return 'Alarm - type: cpu, target: 5\nAlarm - type: disk, target: 30\nAlarm - type: ram, target: 50'
-def getNoCpuAlarms():
-  return 'Alarm - type: disk, target: 30\nAlarm - type: ram, target: 50'
-def getCpuAlarm():
-  return 'Alarm - type: cpu, target: 5'
-def getRamAlarm():
-  return 'Alarm - type: ram, target: 50'
-def getDiskAlarm():
-  return 'Alarm - type: disk, target: 30'
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-def getMonitor():
-  with TemporaryDirectory() as temp_dir:
-    alarm_path = Path(temp_dir) / "alarms.txt"
-    alarm_path.write_text(
-      getAlarms()
+from monitor.monitor import Monitor, yesNoOptions
+
+
+def get_monitor():
+  return Monitor(Path('alarms.txt'))
+
+
+def test_start():
+  monitor = get_monitor()
+
+  monitor.log = Mock()
+  monitor.loadAlarms = Mock()
+  monitor.getMonitoringTime = Mock(return_value=5)
+  monitor.startMonitor = Mock()
+
+  monitor.start()
+
+  monitor.log.assert_called_once_with('monitor started')
+  monitor.loadAlarms.assert_called_once()
+  monitor.getMonitoringTime.assert_called_once()
+  monitor.startMonitor.assert_called_once_with(5)
+
+
+def test_load_alarms():
+  monitor = get_monitor()
+
+  with patch.object(monitor.tools, 'requestAnswer', return_value=True) as mock_answer:
+    monitor.getAlarms = Mock(return_value=['alarm'])
+    monitor.getAlarmsObj = Mock(return_value={'cpu': [80]})
+
+    monitor.loadAlarms()
+
+    mock_answer.assert_called_once_with(
+      yesNoOptions,
+      monitor.messages['load_alarms']
     )
 
-    return Monitor(alarm_path)
+  monitor.getAlarms.assert_called_once()
+  monitor.getAlarmsObj.assert_called_once_with(['alarm'])
+  assert monitor.alarms == {'cpu': [80]}
 
-def test_monitor_has_been_created():
-  with TemporaryDirectory() as temp_dir:
-    alarm_path = Path(temp_dir) / "alarms.txt"
-    alarm_path.write_text(
-      getAlarms()
+
+def test_load_alarms_without_loading():
+  monitor = get_monitor()
+
+  with patch.object(monitor.tools, 'requestAnswer', return_value=False) as mock_answer:
+    monitor.getAlarms = Mock()
+
+    monitor.loadAlarms()
+
+    mock_answer.assert_called_once_with(
+      yesNoOptions,
+      monitor.messages['load_alarms']
     )
 
-    monitor = Monitor(alarm_path)
+  monitor.getAlarms.assert_not_called()
+  assert monitor.alarms is None
 
-    assert monitor.alarm_path == alarm_path
-    assert monitor.logger is None
-    assert monitor.monitor_interval == 1
-    assert monitor.alarm_level == 0
-    assert monitor.warn_level == 10
 
-test_monitor_has_been_created()
+def test_get_monitoring_time():
+  monitor = get_monitor()
 
-def test_monitor_set_has_cpu_alarm():
-  with TemporaryDirectory() as temp_dir:
-    alarm_path = Path(temp_dir) / "alarms.txt"
-    alarm_path.write_text(
-      getAlarms()
-    )
+  with patch.object(monitor.tools, 'requestAnswer', return_value=True) as mock_answer:
+    with patch.object(monitor.tools, 'requestNumber', return_value=30) as mock_number:
+      result = monitor.getMonitoringTime()
 
-    monitor = Monitor(alarm_path)
-    assert monitor.hasCpuAlarm == True
-
-    alarm_path.write_text(
-      getNoCpuAlarms()
-    )
-
-    monitor = Monitor(alarm_path)
-    assert monitor.hasCpuAlarm == False
-
-test_monitor_set_has_cpu_alarm()
-
-def test_get_cpu():
-  procent = 25.0
-  with patch('monitor.monitor.psutil.cpu_percent', return_value=procent) as mock_cpu:
-    monitor = getMonitor()
-    assert monitor.getCpu() == procent
-    mock_cpu.assert_called_once_with(interval=monitor.monitor_interval)
-
-test_get_cpu()
-
-def test_get_ram():
-  procent = 60.0
-  with patch('monitor.monitor.psutil.virtual_memory', return_value=Mock(percent=procent)) as mock_ram:
-    monitor = getMonitor()
-    assert monitor.getRam() == procent
-    mock_ram.assert_called_once_with()
-
-test_get_ram()
-
-def test_get_disk():
-  procent = 78.0
-  with patch('monitor.monitor.psutil.disk_usage', return_value=Mock(percent=procent)) as mock_disk:
-    monitor = getMonitor()
-    assert monitor.getDisk() == procent
-    mock_disk.assert_called_once_with('/')
-
-test_get_disk()
-
-def test_get_system_state():
-  cpuTarget = 10
-  ramTarget = 20
-  diskTarget = 30
-  cpuCurrent = 40
-  ramCurrent = 50
-  diskCurrent = 60
-  monitor = getMonitor()
-  monitor.alarms = (
-    Mock(type='cpu', target=cpuTarget),
-    Mock(type='ram', target=ramTarget),
-    Mock(type='disk', target=diskTarget)
+  mock_answer.assert_called_once_with(
+    yesNoOptions,
+    monitor.messages['set_time']
   )
-
-  with patch.object(monitor, 'getCpu', return_value=cpuCurrent) as mock_cpu, \
-    patch.object(monitor, 'getRam', return_value=ramCurrent) as mock_ram, \
-    patch.object(monitor, 'getDisk', return_value=diskCurrent) as mock_disk:
-
-      monitor.getStateFn['cpu'] = monitor.getCpu
-      monitor.getStateFn['ram'] = monitor.getRam
-      monitor.getStateFn['disk'] = monitor.getDisk
-
-      state = monitor.getSystemState()
-
-      assert state == {
-        'cpu': {'current': cpuCurrent, 'limit': cpuTarget},
-        'ram': {'current': ramCurrent, 'limit': ramTarget},
-        'disk': {'current': diskCurrent, 'limit': diskTarget},
-      }
-
-      mock_cpu.assert_called_once()
-      mock_ram.assert_called_once()
-      mock_disk.assert_called_once()
-
-test_get_system_state()
-
-def text_monitor_chose_log_method():
-  logger = Mock()
-  logger.log = Mock()
-  logger.warn = Mock()
-  logger.alarm = Mock()
-  monitor = getMonitor()
-  monitor.logger = logger
-
-  fn = monitor.getLogFnByDelta(30)
-  assert fn == logger.log
-  fn = monitor.getLogFnByDelta(5)
-  assert fn == logger.warn
-  fn = monitor.getLogFnByDelta(0)
-  assert fn == logger.alarm
-
-text_monitor_chose_log_method()
-
-def test_monitor_creates_logString():
-  alarmType = 'type'
-  state = 10
-  limit =  20
-  monitor = getMonitor()
-  string = monitor.getLogStr(alarmType, state, limit)
-
-  assert string == monitor.logStr.format(alarmType=alarmType, state=state, limit=limit)
-
-test_monitor_creates_logString()
-
-def test_monitor_use_logger():
-  alarmType = 'type'
-  state = 10
-  limit =  20
-  monitor = getMonitor()
-  logFn = Mock()
-  logStr = 'log string'
-
-  with patch.object(monitor, 'getLogFnByDelta', return_value = logFn) as mock_get_log_fn, \
-      patch.object(monitor, 'getLogStr', return_value = logStr) as mock_get_str:
-    monitor.useLogger(alarmType, state, limit)
-
-    mock_get_log_fn.assert_called_with(limit - state)
-    mock_get_str.assert_called_with(alarmType, state, limit)
-    logFn.assert_called_with(logStr)
-
-test_monitor_use_logger()
-
-def test_monitor_use_print():
-  alarmType = 'type'
-  state = 10
-  limit =  20
-  logStr = 'log string'
-  monitor = getMonitor()
-
-  with patch('builtins.print') as mock_print, \
-      patch.object(monitor, 'getLogStr', return_value=logStr) as mock_getLogStr:
-    monitor.consoleLog(alarmType, state, limit)
-
-    mock_getLogStr.assert_called_with(alarmType, state, limit)
-    mock_print.assert_called_with(logStr)
-
-test_monitor_use_print()
-
-def test_monitor_log_data():
-  alarmType = 'type'
-  state = 10
-  limit =  20
-  logger = Mock()
-  monitor = getMonitor()
-
-  with patch.object(monitor, 'consoleLog') as mock_console, \
-      patch.object(monitor, 'useLogger') as mock_logger:
-    monitor.logData(alarmType, state, limit)
-    mock_console.assert_called_with(alarmType, state, limit)
-
-    monitor.logger = logger
-    monitor.logData(alarmType, state, limit)
-    mock_logger.assert_called_with(alarmType, state, limit)
-
-test_monitor_log_data()
+  mock_number.assert_called_once()
+  assert result == 30
 
 
-def test_run_spinner():
-  monitor = getMonitor()
+def test_get_monitoring_time_without_time():
+  monitor = get_monitor()
 
-  with patch('monitor.monitor.sys.stdout.write') as mock_write, \
-      patch('monitor.monitor.sys.stdout.flush') as mock_flush:
+  with patch.object(monitor.tools, 'requestAnswer', return_value=False) as mock_answer:
+    with patch.object(monitor.tools, 'requestNumber') as mock_number:
+      result = monitor.getMonitoringTime()
 
-    monitor.spinner = iter(['.'])
-    monitor.runSpinner()
+  mock_answer.assert_called_once_with(
+    yesNoOptions,
+    monitor.messages['set_time']
+  )
+  mock_number.assert_not_called()
+  assert result == 0
 
-    mock_write.assert_called_once_with('\r\033[K\033[32mMonitoring .\033[0m')
-    mock_flush.assert_called_once_with()
 
-test_run_spinner()
+def test_get_alarms():
+  with TemporaryDirectory() as directory:
+    alarm_path = Path(directory) / 'alarms.txt'
+    alarm_path.write_text('cpu alarm\nram alarm\n', encoding='utf-8')
 
-def test_monitorSystem():
-  cpuKey = 'cpu'
-  ramKey = 'ram'
-  cpuCurrent = 10
-  cpuLimit = 20
-  ramCurrent = 30
-  ramLimit = 40
+    monitor = Monitor(alarm_path)
 
-  monitor = getMonitor()
-  state = {
-    cpuKey: {'current': cpuCurrent, 'limit': cpuLimit},
-    ramKey: {'current': ramCurrent, 'limit': ramLimit},
+    with patch('monitor.monitor.Alarm', side_effect=lambda line: line) as mock_alarm:
+      result = monitor.getAlarms()
+
+  assert result == ['cpu alarm', 'ram alarm']
+  assert mock_alarm.call_args_list == [
+    call('cpu alarm'),
+    call('ram alarm')
+  ]
+
+
+def test_get_alarms_obj():
+  monitor = get_monitor()
+
+  alarms = [
+    SimpleNamespace(type='cpu', target=80),
+    SimpleNamespace(type='cpu', target=60),
+    SimpleNamespace(type='ram', target=90),
+    SimpleNamespace(type='cpu', target=80)
+  ]
+
+  result = monitor.getAlarmsObj(alarms)
+
+  assert result == {
+    'cpu': [60, 80],
+    'ram': [90]
   }
 
-  with patch.object(monitor, 'getSystemState', return_value=state), \
-      patch.object(monitor, 'logData') as mock_logData:
 
-    monitor.monitorSystem()
+def test_get_alarms_obj_empty():
+  monitor = get_monitor()
 
-    assert mock_logData.call_args_list == [
-      call('cpu', cpuCurrent, cpuLimit),
-      call('ram', ramCurrent, ramLimit),
+  assert monitor.getAlarmsObj([]) is None
+
+
+def test_sort_alarms():
+  monitor = get_monitor()
+
+  alarms = {
+    'cpu': [
+      SimpleNamespace(target=80),
+      SimpleNamespace(target=50),
+      SimpleNamespace(target=70)
+    ],
+    'ram': [
+      SimpleNamespace(target=90),
+      SimpleNamespace(target=60)
     ]
+  }
 
-test_monitorSystem()
+  result = monitor.sortAlarms(alarms)
 
-def test_startMonitor():
-  monitor = getMonitor()
+  assert result == {
+    'cpu': [50, 70, 80],
+    'ram': [60, 90]
+  }
 
-  with patch('monitor.monitor.datetime') as mock_datetime, \
-      patch.object(monitor, 'runSpinner') as mock_spinner, \
-      patch.object(monitor, 'monitorSystem') as mock_monitorSystem:
 
+def test_get_limit():
+  monitor = get_monitor()
+  monitor.alarms = {
+    'cpu': [50, 80],
+    'ram': [70]
+  }
+
+  assert monitor.getLimit('cpu') == [50, 80]
+  assert monitor.getLimit('ram') == [70]
+  assert monitor.getLimit('disk') == []
+
+
+def test_get_cpu():
+  monitor = get_monitor()
+
+  with patch('monitor.monitor.psutil.cpu_percent', return_value=25.5) as mock_cpu:
+    result = monitor.getCpu()
+
+  mock_cpu.assert_called_once_with(interval=monitor.monitor_interval)
+  assert result == 25.5
+
+
+def test_get_ram():
+  monitor = get_monitor()
+
+  with patch(
+    'monitor.monitor.psutil.virtual_memory',
+    return_value=SimpleNamespace(percent=45.5)
+  ):
+    assert monitor.getRam() == 45.5
+
+
+def test_get_disk():
+  monitor = get_monitor()
+
+  with patch(
+    'monitor.monitor.psutil.disk_usage',
+    return_value=SimpleNamespace(percent=65.5)
+  ) as mock_disk:
+    result = monitor.getDisk()
+
+  mock_disk.assert_called_once_with('/')
+  assert result == 65.5
+
+
+def test_get_system_state():
+  monitor = get_monitor()
+  monitor.alarms = {
+    'cpu': [80],
+    'ram': [90],
+    'disk': [95]
+  }
+
+  monitor.getCpu = Mock(return_value=20)
+  monitor.getRam = Mock(return_value=30)
+  monitor.getDisk = Mock(return_value=40)
+
+  result = monitor.getSystemState()
+
+  assert result == {
+    'cpu': {'current': 20, 'limits': [80]},
+    'ram': {'current': 30, 'limits': [90]},
+    'disk': {'current': 40, 'limits': [95]}
+  }
+
+
+def test_get_current():
+  monitor = get_monitor()
+
+  state = {
+    'cpu': {'current': 20, 'limits': [80]},
+    'ram': {'current': 30, 'limits': [90]},
+    'disk': {'current': 40, 'limits': [95]}
+  }
+
+  assert monitor.getCurrent(state) == 'cpu: 20. ram: 30. disk: 40. '
+
+
+def test_get_color():
+  monitor = get_monitor()
+
+  assert monitor.getColor(0) == monitor.colors['red']
+  assert monitor.getColor(-5) == monitor.colors['red']
+  assert monitor.getColor(5) == monitor.colors['yellow']
+  assert monitor.getColor(10) == monitor.colors['yellow']
+  assert monitor.getColor(15) == monitor.colors['reset']
+
+
+def test_get_colored_limits():
+  monitor = get_monitor()
+
+  result = monitor.getColoredLimits(50, [45, 55, 70])
+
+  assert result == [
+    f"{monitor.colors['red']}45{monitor.colors['reset']}",
+    f"{monitor.colors['yellow']}55{monitor.colors['reset']}",
+    f"{monitor.colors['reset']}70{monitor.colors['reset']}"
+  ]
+
+
+def test_get_limits():
+  monitor = get_monitor()
+
+  state = {
+    'cpu': {'current': 50, 'limits': [45, 55]},
+    'ram': {'current': 30, 'limits': [60]}
+  }
+
+  result = monitor.getLimits(state)
+
+  expected = (
+    f"cpu: {monitor.colors['red']}45{monitor.colors['reset']}, "
+    f"{monitor.colors['yellow']}55{monitor.colors['reset']}\n"
+    f"ram: {monitor.colors['reset']}60{monitor.colors['reset']}\n"
+  )
+
+  assert result == expected
+
+
+def test_log_state():
+  monitor = get_monitor()
+  monitor.log = Mock()
+
+  state = {
+    'cpu': {'current': 50, 'limits': [60, 80]},
+    'ram': {'current': 30, 'limits': [70]}
+  }
+
+  monitor.logState(state)
+
+  assert monitor.log.call_args_list == [
+    call('cpu: current: 50'),
+    call('cpu: limits: 60, 80'),
+    call('ram: current: 30'),
+    call('ram: limits: 70')
+  ]
+
+
+def test_update_console():
+  monitor = get_monitor()
+  monitor.spinner = iter(['x'])
+
+  state = {
+    'cpu': {'current': 50, 'limits': []}
+  }
+
+  output = StringIO()
+
+  with patch('monitor.monitor.sys.stdout', output):
+    monitor.updateConsole(state)
+
+  result = output.getvalue()
+
+  assert '\033[2J\033[H' in result
+  assert 'Monitoring' in result
+  assert 'Current:' in result
+  assert 'cpu: 50.' in result
+  assert 'Limits:' in result
+
+
+def test_monitor_system():
+  monitor = get_monitor()
+
+  state = {'cpu': {'current': 50, 'limits': [80]}}
+
+  monitor.getSystemState = Mock(return_value=state)
+  monitor.updateConsole = Mock()
+  monitor.logState = Mock()
+
+  monitor.monitorSystem()
+
+  monitor.getSystemState.assert_called_once()
+  monitor.updateConsole.assert_called_once_with(state)
+  monitor.logState.assert_called_once_with(state)
+
+
+def test_start_monitor():
+  monitor = get_monitor()
+
+  start_time = datetime(2025, 1, 1, 12, 0, 0)
+
+  with patch('monitor.monitor.datetime') as mock_datetime:
     mock_datetime.now.side_effect = [
-      datetime(2025, 1, 1, 0, 0, 0),
-      datetime(2025, 1, 1, 0, 0, 2),
+      start_time,
+      start_time + timedelta(seconds=2)
     ]
 
-    monitor.startMonitor(seconds=1)
-    mock_monitorSystem.assert_called_once()
-    mock_spinner.assert_called_once()
+    monitor.monitorSystem = Mock()
+    monitor.startMonitor(1)
 
-test_startMonitor()
+  monitor.monitorSystem.assert_called_once()
 
-print('Tests completed successfully')
+
+def test_log_without_logger():
+  monitor = get_monitor()
+  monitor.log('test message')
+
+
+def test_log_with_logger():
+  logger = Mock()
+  monitor = Monitor(Path('alarms.txt'), logger=logger)
+
+  monitor.log('test message')
+
+  logger.logPrefix.assert_called_once_with(
+    'monitor',
+    'test message'
+  )
+
+
+if __name__ == '__main__':
+  tests = [
+    test_start,
+    test_load_alarms,
+    test_load_alarms_without_loading,
+    test_get_monitoring_time,
+    test_get_monitoring_time_without_time,
+    test_get_alarms,
+    test_get_alarms_obj,
+    test_get_alarms_obj_empty,
+    test_sort_alarms,
+    test_get_limit,
+    test_get_cpu,
+    test_get_ram,
+    test_get_disk,
+    test_get_system_state,
+    test_get_current,
+    test_get_color,
+    test_get_colored_limits,
+    test_get_limits,
+    test_log_state,
+    test_update_console,
+    test_monitor_system,
+    test_start_monitor,
+    test_log_without_logger,
+    test_log_with_logger
+  ]
+
+  for test in tests:
+    test()
+    print(f'{test.__name__}: OK')
+
+  print(f'\nAll {len(tests)} tests passed successfully')
