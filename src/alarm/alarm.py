@@ -34,6 +34,9 @@ class Alarm:
   def __str__(self):
     return f'{self.name} - type: {self.type}, target: {self.target}'
 
+  def __repr__(self):
+    return self.__str__()
+
   # check if it is possible to parse type argument
   def isParsAble(self, stringified_alarm):
     return bool(re.fullmatch(self.pattern, stringified_alarm))
