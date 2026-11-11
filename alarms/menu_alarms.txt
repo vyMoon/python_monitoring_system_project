@@ -1,0 +1,2 @@
+Alarm - type: cpu, target: 10.0
+Alarm - type: disk, target: 20.0

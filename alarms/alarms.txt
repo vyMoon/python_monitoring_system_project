@@ -1,9 +1,2 @@
-Alarm - type: cpu, target: 88.0
-Alarm - type: cpu, target: 44.0
-Alarm - type: cpu, target: 54.0
-Alarm - type: ram, target: 5.55
-Alarm - type: disk, target: 3.456
-Alarm - type: cpu, target: 6.5
-Alarm - type: disk, target: 12.3456
-Alarm - type: disk, target: 98.7654
-Alarm - type: cpu, target: 22.222
+Alarm - type: cpu, target: 10.0
+Alarm - type: disk, target: 20.0

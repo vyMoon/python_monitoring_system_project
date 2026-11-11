@@ -2,6 +2,7 @@ import sys
 from pathlib import Path
 from logger import Logger
 from monitor import Monitor
+from tools import Tools
 
 # Ren funktion: returnerar en sorterad lista utan att ändra originalet.
 # Lambda ger sorted en sorteringsnyckel; därför är sorted en högre ordningens funktion här.
@@ -21,6 +22,7 @@ def format_alarms(alarms: tuple[tuple[str, int | float], ...]) -> str:
 class Menu:
   """prefix for logging"""
   prefix = 'Menu'
+  tools = Tools()
 
   def check(self):
     print('menu')
@@ -149,10 +151,14 @@ class Menu:
     from pathlib import Path
     return Path.cwd() / "alarms" / "alarms.txt"
 
+  def _menu_alarm_file_path(self):
+    from pathlib import Path
+    return Path.cwd() / "alarms" / "menu_alarms.txt"
+
   def _load_alarms(self):
     from alarm import Alarm
 
-    alarm_file = self._alarm_file_path()
+    alarm_file = self._menu_alarm_file_path()
     if not alarm_file.exists():
       return []
 
@@ -224,9 +230,10 @@ class Menu:
     print(alarms_to_print)
     self.log(alarms_to_print)
 
-  def save_alarms(self):
+  def save_alarms(self,  send_to_monitor = False):
     self.log('alarm preservation')
-    alarm_file = self._alarm_file_path()
+    alarm_file = (self._alarm_file_path() if send_to_monitor
+                  else self._menu_alarm_file_path())
     alarm_file.parent.mkdir(parents=True, exist_ok=True)
     contents = "\n".join(str(alarm) for alarm in self.alarms)
     self.log(f'alarm list: {contents}')
@@ -253,11 +260,16 @@ class Menu:
     )
 
   def start_monitor(self):
-    self.log('Monitoring started')
-    self.save_alarms()
+    self.save_alarms(send_to_monitor=True)
+    res = self.request_monitoring()
+    print('alarms are sent to monitoring')
+
+    if not res: return
+
     monitor = self.get_monitor()
 
     try:
+      self.log('Monitoring started')
       monitor.start()
     except KeyboardInterrupt:
       print('Monitorering avlutades')
@@ -265,3 +277,16 @@ class Menu:
       return
     
     self.log('Monitoring finished')
+
+  def request_monitoring(self) -> bool:
+    options = {
+      '0': {'text': 'no'},
+      '1': {'text': 'yes'}
+    }
+    res = self.tools.requestAnswer(
+      options,
+      'do you want to start monitoring'
+    )
+    if res: return True
+    return False
+    
