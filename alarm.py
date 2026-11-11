@@ -32,7 +32,12 @@ class Alarm:
    self.target = target
 
   def __str__(self):
-    return f'{self.name} - type: {self.type}, target: {self.target}'
+    target = (
+      int(self.target)
+      if isinstance(self.target, float) and self.target.is_integer()
+      else self.target
+    )
+    return f'{self.name} - type: {self.type}, target: {target}'
 
   def __repr__(self):
     return self.__str__()
