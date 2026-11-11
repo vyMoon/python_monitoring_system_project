@@ -73,12 +73,20 @@ class Monitor:
     """
     self.hasCpuAlarm = False
 
+  """
+  strats monitor, run monitor menu, retrieve alarms if user choses
+  request monitoring time and run the monitor
+  """
   def start(self):
     self.log('monitor started')
     self.loadAlarms()
     time = self.getMonitoringTime()
     self.startMonitor(time)
 
+  """
+  starts menu with no -yes options.
+  starts menu, dialog if user wants load alarms
+  """
   def loadAlarms(self):
     answer = self.tools.requestAnswer(
       yesNoOptions,
@@ -90,6 +98,9 @@ class Monitor:
         self.getAlarms()
       )
 
+  """
+  requests user's decision if user wants provide monitoring tme
+  """
   def getMonitoringTime(self):
     answer = self.tools.requestAnswer(
       yesNoOptions,
@@ -101,6 +112,10 @@ class Monitor:
 
     return self.tools.requestNumber()
 
+  """
+  takes a list of alarms return object where keys are alarms types
+  values are alarms. the function sorts alarms
+  """
   def getAlarmsObj(self, alarms: list[Alarm]) -> Alarms:
     if not len(alarms): return None
 
@@ -111,6 +126,11 @@ class Monitor:
       alarmsObj[alarm.type].append(alarm)
     return self.sortAlarms(alarmsObj)
 
+  """
+  takes alarms object 
+  replace alarms with alarm.target (limit value)
+  and sorts the alarm in each key
+  """
   def sortAlarms(self, alarmsObj: Alarms) -> Alarms:
     for key, alarms in alarmsObj.items():
       alarmsObj[key] = list({
@@ -143,6 +163,9 @@ class Monitor:
     self.updateConsole(state)
     self.logState(state)
 
+  """
+  log the system state into the log file
+  """
   def logState(self, state: SystemState):
     for key, item in state.items():
       self.log(f'{key}: current: {item['current']}')
@@ -160,18 +183,28 @@ class Monitor:
     )
     sys.stdout.flush()
 
+  """
+  compound current value of the system state as a string for logging
+  """
   def getCurrent(self, state: SystemState) -> str:
     res = ''
     for key in state.keys():
       res += f'{key}: {state[key]["current"]}. '
     return res
 
+  """
+  compound alarm.targets values as a string for logging
+  """
   def getLimits(self, state: SystemState) -> str :
     res = ''
     for key, item in state.items():
       res += f'{key}: {', '.join(self.getColoredLimits(item['current'], item["limits"]))}\n'
     return res
 
+  """
+  adds colors to alarms targets according to 
+  how close the current values for alarm limit logging
+  """
   def getColoredLimits(self, current: int | float,  limits: list[int | float]) -> list[str]:
     res = list()
     for limit in limits:
@@ -179,6 +212,9 @@ class Monitor:
       res.append(f'{self.getColor(delta)}{limit}{self.colors['reset']}')
     return res
 
+  """"
+  returns a color from colors dict according to delta
+  """
   def getColor(self, delta: int | float) -> str:
     if delta <= self.alarm_level:
       return self.colors['red']
@@ -219,9 +255,15 @@ class Monitor:
       },
     }
 
-  def getLimit(self, alarmType):
+  """
+  returns requested type
+  """
+  def getLimit(self, alarmType: str) -> list[Alarm]:
     return self.alarms[alarmType] if alarmType in self.alarms else []
 
+  """
+  use logger
+  """
   def log(self, message):
     if self.logger:
       self.logger.logPrefix(
@@ -229,7 +271,9 @@ class Monitor:
         message
       )
 
-
+"""
+runs monitor if it is run separately
+"""
 if __name__ == '__main__':
   m = Monitor(
     (Path.cwd() / 'alarms' / 'alarms.txt' ),
