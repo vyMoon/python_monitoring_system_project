@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from menu import Menu
-from menu.menu import format_alarms
+from menu import format_alarms
 
 
 class MenuTests(unittest.TestCase):
