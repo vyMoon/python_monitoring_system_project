@@ -41,9 +41,10 @@ Run the program from the project root directory:
 
     python index.py
 
-The program stores configured alarms in `alarms.json` in the project root.
-The same JSON file can be read by the monitoring system. It contains an array
-of objects with a `type` and a numeric `target`.
+The program stores configured alarms in `alarms/alarms.txt`. Each line contains
+an alarm type (`cpu`, `ram`, or `disk`) and its numeric threshold from 0 to 100,
+which may include decimals. The menu saves this file before starting the monitor,
+and the monitoring system reads the same file.
 
 Menu choices and answers to their prompts can be provided as command-line
 arguments in order at startup. For example, this adds a disk alarm at level 40,

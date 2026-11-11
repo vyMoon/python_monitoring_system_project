@@ -50,6 +50,92 @@ class MenuTests(unittest.TestCase):
             "Alarm - type: disk, target: 40\n",
         )
 
+    def test_adds_and_reloads_decimal_percentage_alarms(self):
+        self.menu.args = [
+            "1", "cpu", "20.5",
+            "1", "ram", "45.25",
+            "1", "disk", "99.9",
+            "5",
+        ]
+
+        with patch("builtins.input", side_effect=AssertionError("Unexpected prompt")):
+            with redirect_stdout(StringIO()):
+                self.menu.start()
+
+        self.assertEqual(
+            self.alarm_path.read_text(encoding="utf-8"),
+            "Alarm - type: cpu, target: 20.5\n"
+            "Alarm - type: ram, target: 45.25\n"
+            "Alarm - type: disk, target: 99.9\n",
+        )
+        self.assertEqual(
+            [(alarm.type, alarm.target) for alarm in self.menu._load_alarms()],
+            [("cpu", 20.5), ("ram", 45.25), ("disk", 99.9)],
+        )
+
+    def test_alarm_percentages_include_zero_and_one_hundred(self):
+        self.menu.args = [
+            "1", "cpu", "0",
+            "1", "ram", "100.0",
+            "5",
+        ]
+
+        with patch("builtins.input", side_effect=AssertionError("Unexpected prompt")):
+            with redirect_stdout(StringIO()):
+                self.menu.start()
+
+        self.assertEqual(
+            [(alarm.type, alarm.target) for alarm in self.menu._load_alarms()],
+            [("cpu", 0.0), ("ram", 100.0)],
+        )
+
+    def test_rejects_alarm_percentages_outside_zero_to_one_hundred(self):
+        self.menu.args = [
+            "1", "cpu", "-0.1",
+            "1", "ram", "100.1",
+            "5",
+        ]
+        output = StringIO()
+
+        with patch("builtins.input", side_effect=AssertionError("Unexpected prompt")):
+            with redirect_stdout(output):
+                self.menu.start()
+
+        self.assertEqual(self.menu._load_alarms(), [])
+        self.assertEqual(
+            output.getvalue().count("Target must be between 0 and 100"),
+            2,
+        )
+
+    def test_monitor_reads_alarms_saved_by_the_menu(self):
+        self.menu.args = [
+            "1", "cpu", "20.5",
+            "1", "ram", "45.25",
+            "1", "disk", "99.9",
+            "4", "6",
+        ]
+        loaded_alarms = []
+
+        def capture_alarms(monitor):
+            loaded_alarms.extend(monitor.getAlarms())
+            monitor.alarms = monitor.getAlarmsObj(loaded_alarms)
+
+        with patch("menu.Monitor.start", new=capture_alarms):
+            with patch("builtins.input", side_effect=AssertionError("Unexpected prompt")):
+                with redirect_stdout(StringIO()):
+                    self.menu.start()
+
+        self.assertEqual(
+            [(alarm.type, alarm.target) for alarm in loaded_alarms],
+            [("cpu", 20.5), ("ram", 45.25), ("disk", 99.9)],
+        )
+        self.assertEqual(
+            self.alarm_path.read_text(encoding="utf-8"),
+            "Alarm - type: cpu, target: 20.5\n"
+            "Alarm - type: ram, target: 45.25\n"
+            "Alarm - type: disk, target: 99.9\n",
+        )
+
     def test_loads_sorts_removes_and_saves_alarms(self):
         self.alarm_path.write_text(
             "Alarm - type: ram, target: 50\n"
@@ -81,7 +167,7 @@ class MenuTests(unittest.TestCase):
         )
 
     def test_invalid_choice_reprompts(self):
-        self.menu.args = ["invalid", "5"]
+        self.menu.args = ["invalid", "5", "6"]
         output = StringIO()
 
         with patch("builtins.input", side_effect=AssertionError("Unexpected prompt")):
@@ -103,11 +189,15 @@ class MenuTests(unittest.TestCase):
         self.assertEqual(self.alarm_path.read_text(encoding="utf-8"), "")
 
     def test_interactive_input_is_used_when_no_startup_choices(self):
-        with patch("builtins.input", side_effect=["5"]) as mock_input:
+        with patch("builtins.input", side_effect=["5", "6"]) as mock_input:
             with redirect_stdout(StringIO()):
                 self.menu.start()
 
-        mock_input.assert_called_once_with("Välj ett alternativ: ")
+        self.assertEqual(mock_input.call_count, 2)
+        self.assertEqual(
+            [call.args[0] for call in mock_input.call_args_list],
+            ["Välj ett alternativ: ", "Välj ett alternativ: "],
+        )
         self.assertEqual(self.alarm_path.read_text(encoding="utf-8"), "")
 
 

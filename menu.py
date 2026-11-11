@@ -167,7 +167,7 @@ class Menu:
     from alarm import Alarm
 
     alarm_type = self._read_input("Ange kategori (cpu, ram eller disk): ").strip()
-    target_input = self._read_input("Ange nivå (heltal 0-100): ").strip()
+    target_input = self._read_input("Ange nivå (procent 0-100, till exempel 75.5): ").strip()
     self.log(f"user's choice type: {alarm_type}, target: {target_input}")
 
     try:
