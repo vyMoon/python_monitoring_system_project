@@ -167,7 +167,7 @@ class Monitor:
 
     if not answer:
       return 0
-
+    print('provide monitoring time in seconds')
     return self.tools.requestNumber()
 
   """
