@@ -3,12 +3,12 @@ import psutil
 import itertools
 import time
 from pathlib import Path
-from alarm.alarm import Alarm
-from logger.logger import Logger
+from alarm import Alarm
+from logger import Logger
 from typing import Literal, Callable
 from datetime import datetime, timedelta
-from tools.tools import Tools
-from logger.logger import Logger
+from tools import Tools
+from logger import Logger
 import traceback
 
 type AlarmType = Literal['cpu', 'ram', 'disk']

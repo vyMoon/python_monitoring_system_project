@@ -1,7 +1,7 @@
 import sys
 from pathlib import Path
-from logger.logger import Logger
-from monitor.monitor import Monitor
+from logger import Logger
+from monitor import Monitor
 
 # Ren funktion: returnerar en sorterad lista utan att ändra originalet.
 # Lambda ger sorted en sorteringsnyckel; därför är sorted en högre ordningens funktion här.

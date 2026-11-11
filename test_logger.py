@@ -2,7 +2,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock
 
-from logger.logger import Logger
+from logger import Logger
 
 def get_logger():
   with TemporaryDirectory() as temp_dir:
