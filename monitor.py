@@ -1,11 +1,10 @@
 import sys
 import psutil
 import itertools
-import time
 from pathlib import Path
 from alarm import Alarm
 from logger import Logger
-from typing import Literal, Callable
+from typing import Literal
 from datetime import datetime, timedelta
 from tools import Tools
 from logger import Logger
@@ -22,6 +21,18 @@ yesNoOptions = {
   },
   '1': {
     'text': 'Yes',
+  },
+}
+
+menuOptions = {
+  '0': {
+    'text': 'Exit',
+  },
+  '1': {
+    'text': 'Load alarms',
+  },
+  '2': {
+    'text': 'Start monitoring',
   },
 }
 
@@ -80,22 +91,47 @@ class Monitor:
   """
   def start(self):
     self.log('monitor started')
+    self.loadAlarms()
     try:
-      self.loadAlarms()
+      while True:
+        res = self.startMenu()
+        self.log(f'chosen option {res} = {menuOptions[str(res)]['text']}')
+        if res == 0: return
+        if res == 1: self.loadAlarms()
+        if res == 2: self.goMonitor()
+    except KeyboardInterrupt:
+      self.log('User has interrupted monitoring system')
+      print('Monitor is interrupted')
+      return
+    except Exception as e:
+      self.logError(e)
+      raise
+
+  def startMenu(self):
+    return self.tools.requestAnswer(
+      menuOptions,
+      'chose an option'
+    )
+
+  def logError(self, err):
+    self.log(f'Error: {err}')
+    self.log(
+      self.getTraceBackText(err)
+    )
+
+  def goMonitor(self):
+    try:
       time = self.getMonitoringTime()
       self.startMonitor(time)
     except KeyboardInterrupt:
       self.log('User has stopped monitoring')
       print('Monitor is stopped')
     except Exception as e:
-      self.log(f'Error: {e}')
-      self.log(
-        self.getTraceBackText(e)
-      )
+      self.logError(e)
       raise
     print('Monitor finished')
     self.log('Monitor finished')
-
+  
   """
   returns traceback text for logging
   """
@@ -109,15 +145,9 @@ class Monitor:
   starts menu, dialog if user wants load alarms
   """
   def loadAlarms(self):
-    answer = self.tools.requestAnswer(
-      yesNoOptions,
-      self.messages['load_alarms']
+    self.alarms = self.getAlarmsObj(
+      self.getAlarms()
     )
-
-    if answer:
-      self.alarms = self.getAlarmsObj(
-        self.getAlarms()
-      )
 
   """
   requests user's decision if user wants provide monitoring tme
