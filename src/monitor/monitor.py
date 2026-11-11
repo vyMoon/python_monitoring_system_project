@@ -9,6 +9,7 @@ from typing import Literal, Callable
 from datetime import datetime, timedelta
 from tools.tools import Tools
 from logger.logger import Logger
+import traceback
 
 type AlarmType = Literal['cpu', 'ram', 'disk']
 type ParameterState = dict[Literal['current', 'limits'], int | float]
@@ -79,10 +80,30 @@ class Monitor:
   """
   def start(self):
     self.log('monitor started')
-    self.loadAlarms()
-    time = self.getMonitoringTime()
-    self.startMonitor(time)
+    try:
+      self.loadAlarms()
+      time = self.getMonitoringTime()
+      self.startMonitor(time)
+    except KeyboardInterrupt:
+      self.log('User has stopped monitoring')
+      print('Monitor is stopped')
+    except Exception as e:
+      self.log(f'Error: {e}')
+      self.log(
+        self.getTraceBackText(e)
+      )
+      raise
+    print('Monitor finished')
+    self.log('Monitor finished')
 
+  """
+  returns traceback text for logging
+  """
+  def getTraceBackText(self, e: Exception) -> str:
+    return "".join(
+      traceback.format_exception(type(e), e, e.__traceback__)
+    )
+  
   """
   starts menu with no -yes options.
   starts menu, dialog if user wants load alarms
@@ -175,12 +196,14 @@ class Monitor:
   def updateConsole(self, state: SystemState):
     """clear the console and move to cursor to the start"""
     sys.stdout.write("\033[2J\033[H")
+    """add information"""
     sys.stdout.write(
        f"\r\033[K\033[32m {next(self.spinner)} Monitoring \033[0m\n"
        f'Current: {self.getCurrent(state)}\n'
        'Limits:\n'
        f'{self.getLimits(state)}'
     )
+    """force print"""
     sys.stdout.flush()
 
   """
@@ -259,12 +282,14 @@ class Monitor:
   returns requested type
   """
   def getLimit(self, alarmType: str) -> list[Alarm]:
-    return self.alarms[alarmType] if alarmType in self.alarms else []
+    if self.alarms:
+      return self.alarms[alarmType] if alarmType in self.alarms else []
+    return []
 
   """
   use logger
   """
-  def log(self, message):
+  def log(self, message: str):
     if self.logger:
       self.logger.logPrefix(
         'monitor',
