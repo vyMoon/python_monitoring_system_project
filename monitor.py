@@ -91,6 +91,7 @@ class Monitor:
   """
   def start(self):
     self.log('monitor started')
+    """load alarms automatically"""
     self.loadAlarms()
     try:
       while True:
@@ -107,20 +108,26 @@ class Monitor:
       self.logError(e)
       raise
 
+  """print menu and request user choice"""
   def startMenu(self):
     return self.tools.requestAnswer(
       menuOptions,
       'chose an option'
     )
 
+  """log errors"""
   def logError(self, err):
     self.log(f'Error: {err}')
     self.log(
       self.getTraceBackText(err)
     )
 
+  """
+  starts monitoring
+  """
   def goMonitor(self):
     try:
+      """"request monitoring time"""
       time = self.getMonitoringTime()
       self.startMonitor(time)
     except KeyboardInterrupt:
