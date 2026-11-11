@@ -18,7 +18,7 @@ alarm_types = ("cpu", "ram", "disk")
 class Alarm:
   name = "Alarm"
   # regexp to check if it is possible to parse type 
-  pattern = r'^Alarm - type: (cpu|disk|ram), target: \d+$'
+  pattern = r'^Alarm - type: (cpu|disk|ram), target: \d+(\.\d+)?$'
 
   def __init__(self, alarmType, target = None):
    if self.isParsAble(alarmType):
@@ -48,12 +48,12 @@ class Alarm:
     if match:
       alarmType = match.group(1)
     # check if there is correct target and returns it
-    match = re.search(r"target: *(\d+)", stringified_alarm)
+    match = re.search(r"target: *(\d+(?:\.\d+)?)", stringified_alarm)
     if match:
       target = match.group(1)
     return {
       'type': alarmType,
-      'target': int(target)
+      'target': float(target)
     }
 
   # check the type of value, if it comparable with the target

@@ -147,8 +147,7 @@ class Menu:
 
   def _alarm_file_path(self):
     from pathlib import Path
-
-    return Path(__file__).resolve().parents[2] / "alarms" / "alarms.txt"
+    return Path.cwd() / "alarms" / "alarms.txt"
 
   def _load_alarms(self):
     from alarm import Alarm
@@ -172,7 +171,7 @@ class Menu:
     self.log(f"user's choice type: {alarm_type}, target: {target_input}")
 
     try:
-      target = int(target_input)
+      target = float(target_input)
       alarm = Alarm(alarm_type, target)
       self.log(f'alarm: {alarm} created')
     except ValueError as error:
